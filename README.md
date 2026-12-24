@@ -25,6 +25,55 @@ frontend/src      api, components, context, pages, utils
 docs/screenshots  Dashboard and Equipment UI captures
 ```
 
+## Architecture & pages
+
+- **Backend flow:** `Routes → Middlewares (auth, rate limit, Zod validation, logger) → Controller → Service → Mongoose Model`
+- **Frontend pages:**
+  - `/login` — JWT login page with validation and password visibility toggle
+  - `/` — Dashboard with KPI cards, Operational % donut gauge, breakdown bars, and recently updated items
+  - `/equipment` — Management table (responsive cards on mobile), live status filter tabs, search, exact-type filter, sorting, pagination, inline status dropdown, and Add/Edit/Delete modals
+  - `/equipment/:id` — Single equipment details view with live status control, timestamps, edit, and delete
+
+## Equipment data model
+
+| Field | Type | Validation |
+|---|---|---|
+| `name` | `String` | Required, trimmed, 2–100 chars |
+| `type` | `String` | Required, trimmed, 2–60 chars (free text) |
+| `status` | `String` | Enum: `available`, `in_use`, `maintenance`, `offline` (default: `available`) |
+| `createdAt`, `updatedAt` | `Date` | Managed automatically via Mongoose `timestamps` |
+
+> The problem statement does not mandate fixed asset names or categories, so `name` and `type` are flexible free-text fields. `backend/scripts/seed.js` inserts 8 realistic underwater robotics sample items when the collection is empty so the dashboard and list are immediately populated for demoing.
+
+## REST API endpoints
+
+All endpoints except `/health` and `/api/v1/auth/login` require `Authorization: Bearer <token>`. Full interactive OpenAPI 3.0.3 spec is served at `/api-docs`.
+
+| Method | Endpoint | Auth | Purpose |
+|---|---|---|---|
+| `GET` | `/health` | Public | Server & MongoDB readiness (`200` up / `503` down) |
+| `POST` | `/api/v1/auth/login` | Public | Authenticate user (rate-limited `20/15m`), returns JWT + user profile |
+| `GET` | `/api/v1/auth/me` | Bearer | Return current authenticated user profile |
+| `POST` | `/api/v1/auth/logout` | Bearer | Stateless logout acknowledgement (client clears token) |
+| `GET` | `/api/v1/equipment` | Bearer | Paginated list (`page`, `limit`, `search`, `type`, `status`, `sortBy`, `sortOrder`) |
+| `GET` | `/api/v1/equipment/stats` | Bearer | Total and per-status counts (independent of filters/pagination) |
+| `GET` | `/api/v1/equipment/:id` | Bearer | Fetch single equipment item by ObjectId |
+| `POST` | `/api/v1/equipment` | Bearer | Create equipment item (`.strict()` Zod schema) |
+| `PATCH` | `/api/v1/equipment/:id` | Bearer | Update equipment fields and/or status |
+| `DELETE` | `/api/v1/equipment/:id` | Bearer | Delete equipment item permanently |
+
+## Socket.IO real-time events
+
+Clients authenticate during the WebSocket handshake using `auth: { token }`; unauthenticated connections are rejected with `UNAUTHORIZED`, and active sockets are disconnected when the JWT expires. Every event is emitted strictly **after** the MongoDB write succeeds.
+
+| Event | Payload | Trigger |
+|---|---|---|
+| `equipment:created` | `{ equipment }` | After `POST /api/v1/equipment` |
+| `equipment:updated` | `{ equipment, previousStatus, statusChanged }` | After `PATCH /api/v1/equipment/:id` |
+| `equipment:deleted` | `{ id }` | After `DELETE /api/v1/equipment/:id` |
+
+Clients display live connection state (`Live` / `Reconnecting` / `Offline`), coalesce rapid refreshes, refetch to preserve pagination/filters, briefly highlight changed items, and show a toast notification when `statusChanged` is `true`.
+
 ## Engineering decisions
 
 - **Post-commit real-time broadcasts:** Socket.IO events (`equipment:created`, `equipment:updated` with `previousStatus` and `statusChanged`, `equipment:deleted`) emit strictly *after* MongoDB persistence succeeds.
