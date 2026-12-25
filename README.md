@@ -13,7 +13,7 @@ Track underwater robotics equipment (`name`, `type`, `status`) with instant mult
 
 ## Demo video
 
-_Add your 2–3 minute video link here._ Recommended flow: login → dashboard stats → add/edit/delete → side-by-side status change syncing across two browser tabs → quick glimpse of `npm test` passing.
+[Watch the 3-minute demo video on YouTube](https://youtu.be/fb4UBbFJYLo) — covers JWT login, dashboard statistics, equipment CRUD with search/filtering, side-by-side real-time multi-tab synchronization via Socket.IO, Swagger API docs, and `npm test`.
 
 ## Folder structure
 
